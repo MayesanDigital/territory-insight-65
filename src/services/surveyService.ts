@@ -29,6 +29,33 @@ export const VOTO_OTRO = {
   OTRO: "Otro",
 } as const;
 
+/**
+ * Temas de la pregunta cerrada de la primera medición.
+ *
+ * Ocho opciones fijas, sin "otro": la gracia de esta pregunta es que el reparto
+ * sea comparable entre secciones y en el tiempo, y una opción abierta se
+ * convierte en un cajón de sastre que no se puede medir. Lo que no cabe aquí se
+ * recoge en las preguntas abiertas, que siguen existiendo.
+ */
+export const TEMAS_PRIORITARIOS = [
+  { clave: "alumbrado", etiqueta: "Alumbrado público", color: "#C79E5E" },
+  { clave: "basura", etiqueta: "Basura", color: "#8B6B3E" },
+  { clave: "seguridad", etiqueta: "Seguridad", color: "#7A2E2E" },
+  { clave: "agua", etiqueta: "Agua potable", color: "#4A5D6B" },
+  { clave: "apoyos", etiqueta: "Apoyos sociales", color: "#2F6B4F" },
+  { clave: "atencion", etiqueta: "Atención ciudadana", color: "#A8763E" },
+  { clave: "honestidad", etiqueta: "Honestidad", color: "#6B3FA0" },
+  { clave: "infraestructura", etiqueta: "Infraestructura", color: "#B4553A" },
+] as const;
+
+export type TemaPrioritario = (typeof TEMAS_PRIORITARIOS)[number]["clave"];
+
+export const temaEtiqueta = (clave: string) =>
+  TEMAS_PRIORITARIOS.find((t) => t.clave === clave)?.etiqueta ?? clave;
+
+export const temaColor = (clave: string) =>
+  TEMAS_PRIORITARIOS.find((t) => t.clave === clave)?.color ?? "#9A9A9A";
+
 export interface SurveyResponse {
   id: string;
   section_code: string;
@@ -36,6 +63,7 @@ export interface SurveyResponse {
   nombre: string | null;
   voto_partido: string | null;
   voto_detalle: string | null;
+  tema_prioritario: string | null;
   promesas_incumplidas: string | null;
   necesidad_entidad: string | null;
   necesidad_municipio: string | null;
@@ -53,6 +81,7 @@ export interface NuevaRespuesta {
   nombre?: string | null;
   voto_partido?: string | null;
   voto_detalle?: string | null;
+  tema_prioritario?: string | null;
   promesas_incumplidas?: string | null;
   necesidad_entidad?: string | null;
   necesidad_municipio?: string | null;
@@ -128,9 +157,23 @@ export interface ResumenSegunda extends ResumenEtapa {
   votariaPorEl: { si: number; de: number };
 }
 
+/** Una opción de la pregunta cerrada, con lo que pesa en la sección. */
+export interface RepartoTema {
+  clave: string;
+  etiqueta: string;
+  color: string;
+  veces: number;
+  /** Sobre quienes respondieron la pregunta, no sobre todas las muestras. */
+  porcentaje: number;
+}
+
 export interface PanoramaSeccion {
   primera: ResumenEtapa;
   segunda: ResumenSegunda;
+  /** Reparto del tema prioritario, de la opción más elegida a la menos. */
+  temas: RepartoTema[];
+  /** Muestras de la primera medición que eligieron un tema. */
+  temasRespondidos: number;
   /** Lo que la gente dijo en la primera medición, agrupado por repetición. */
   necesidadesEntidad: Mencion[];
   necesidadesMunicipio: Mencion[];
@@ -201,6 +244,41 @@ function cuentaSi(filas: SurveyResponse[], campo: keyof SurveyResponse) {
   return { si, de };
 }
 
+/**
+ * Cuenta el tema prioritario de las muestras que lo respondieron.
+ *
+ * Se listan las ocho opciones aunque alguna quede en cero: ver que nadie
+ * mencionó la seguridad es un dato, y ocultarla haría parecer que no se
+ * preguntó. El porcentaje sale sobre quienes contestaron, no sobre el total
+ * de muestras, porque no contestar no es elegir.
+ */
+function repartoTemas(primeras: SurveyResponse[]): {
+  temas: RepartoTema[];
+  temasRespondidos: number;
+} {
+  const cuenta = new Map<string, number>();
+  let respondidos = 0;
+  for (const f of primeras) {
+    const t = f.tema_prioritario;
+    if (!t) continue;
+    respondidos += 1;
+    cuenta.set(t, (cuenta.get(t) ?? 0) + 1);
+  }
+
+  const temas = TEMAS_PRIORITARIOS.map((t) => {
+    const veces = cuenta.get(t.clave) ?? 0;
+    return {
+      clave: t.clave,
+      etiqueta: t.etiqueta,
+      color: t.color,
+      veces,
+      porcentaje: respondidos > 0 ? Math.round((veces / respondidos) * 1000) / 10 : 0,
+    };
+  }).sort((a, b) => b.veces - a.veces || a.etiqueta.localeCompare(b.etiqueta, "es"));
+
+  return { temas, temasRespondidos: respondidos };
+}
+
 export function panoramaDe(filas: SurveyResponse[]): PanoramaSeccion {
   const primeras = filas.filter((f) => f.etapa === "medicion");
   const segundas = filas.filter((f) => f.etapa === "resultados");
@@ -213,6 +291,7 @@ export function panoramaDe(filas: SurveyResponse[]): PanoramaSeccion {
       creeCambio: cuentaSi(segundas, "cree_cambio"),
       votariaPorEl: cuentaSi(segundas, "votaria_por_el"),
     },
+    ...repartoTemas(primeras),
     necesidadesEntidad: agrupaMenciones(primeras.map((f) => f.necesidad_entidad)),
     necesidadesMunicipio: agrupaMenciones(primeras.map((f) => f.necesidad_municipio)),
     promesas: agrupaMenciones(primeras.map((f) => f.promesas_incumplidas)),
@@ -229,122 +308,15 @@ export function panoramaDe(filas: SurveyResponse[]): PanoramaSeccion {
 export const MUESTRA_MINIMA = 10;
 
 // -----------------------------------------------------------------------------
-// Discurso
-// -----------------------------------------------------------------------------
-
-export interface DiscursoCandidato {
-  titulo: string;
-  apertura: string;
-  ejes: Array<{ necesidad: string; veces: number; compromiso: string }>;
-  promesasIncumplidas: Mencion[];
-  cierre: string;
-  advertencia: string | null;
-}
-
-/**
- * Discurso para la visita, armado con lo que se levantó en la sección.
- *
- * No inventa temas ni promete nada que no haya salido de las respuestas: cada
- * eje cita una necesidad tal como la dijo la gente y dice cuántas personas la
- * mencionaron, para que el candidato sepa qué peso tiene. Las promesas
- * incumplidas se listan aparte porque son el terreno que hay que desactivar
- * antes de pedir confianza, no un tema que convenga prometer de nuevo.
- */
-export function generaDiscurso(
-  panorama: PanoramaSeccion,
-  datos: { seccion: string; municipio: string; candidato: string | null },
-): DiscursoCandidato | null {
-  const { primera, necesidadesEntidad, necesidadesMunicipio, promesas } = panorama;
-  if (primera.muestras === 0) return null;
-
-  const quien = datos.candidato?.trim() || "la candidatura";
-
-  // Municipio primero: es la escala en la que una presidencia puede actuar.
-  const ejes = [...necesidadesMunicipio, ...necesidadesEntidad].slice(0, 4).map((m) => ({
-    necesidad: m.texto,
-    veces: m.veces,
-    compromiso: compromisoPara(m.texto),
-  }));
-
-  const apertura =
-    `Vengo de escuchar a ${primera.muestras} ` +
-    `${primera.muestras === 1 ? "vecina o vecino" : "vecinas y vecinos"} de la sección ` +
-    `${datos.seccion}, aquí en ${datos.municipio}. No traigo un discurso hecho en una ` +
-    `oficina: traigo lo que ustedes dijeron, con sus palabras, y vengo a responderlo ` +
-    `punto por punto.`;
-
-  const cierre = promesas.length
-    ? `Sé que ya les prometieron cosas que no llegaron. Me lo dijeron ${promesas.reduce(
-        (a, p) => a + p.veces,
-        0,
-      )} veces en esta sección. Por eso no les voy a pedir que me crean: les voy a pedir ` +
-      `que me midan. Vuelvo a esta sección y lo revisamos juntos, punto por punto.`
-    : `No les pido que me crean: les pido que me midan. Vuelvo a esta sección y lo ` +
-      `revisamos juntos, punto por punto.`;
-
-  return {
-    titulo: `Discurso para la sección ${datos.seccion} · ${datos.municipio}`,
-    apertura,
-    ejes,
-    promesasIncumplidas: promesas.slice(0, 5),
-    cierre,
-    advertencia:
-      primera.muestras < MUESTRA_MINIMA
-        ? `Construido con ${primera.muestras} ${
-            primera.muestras === 1 ? "muestra" : "muestras"
-          }. Son pocas para dar por representativa a la sección: sirven para preparar la ` +
-          `visita, no para afirmar qué piensa la sección entera.`
-        : null,
-  };
-}
-
-/**
- * Frase de compromiso para una necesidad.
- *
- * Se reconoce el tema por palabras clave y se devuelve una frase que lo nombra
- * sin cifras ni plazos. Poner "en 90 días" o un monto sería inventar un
- * compromiso que nadie autorizó; lo concreto lo pone la campaña al revisarlo.
- */
-function compromisoPara(texto: string): string {
-  const t = normaliza(texto);
-  const tiene = (...claves: string[]) => claves.some((c) => t.includes(c));
-
-  if (tiene("agua", "potable", "pipa", "pozo"))
-    return "El agua no se negocia: levantar el censo de tomas y fugas de esta sección y presentar el calendario de obra con fechas públicas.";
-  if (tiene("luz", "alumbrado", "lampara", "oscuro"))
-    return "Alumbrado encendido calle por calle, con el listado de luminarias de esta sección publicado y revisable.";
-  if (tiene("calle", "pavimento", "bache", "camino", "banqueta"))
-    return "Pavimentación y bacheo con prioridad por calle, decidida aquí y no en el escritorio.";
-  if (tiene("basura", "drenaje", "alcantarilla", "aguas negras"))
-    return "Recolección con ruta fija y atención al drenaje, con el reporte a la vista de todos.";
-  if (tiene("seguridad", "robo", "violencia", "patrulla", "delincuencia"))
-    return "Seguridad con presencia real y un canal directo de reporte para esta sección.";
-  if (tiene("salud", "clinica", "medico", "medicina", "centro de salud"))
-    return "Abasto de medicamento y horarios de atención que se cumplan en la unidad que les corresponde.";
-  if (tiene("escuela", "educacion", "maestro", "beca", "kinder"))
-    return "Mantenimiento de las escuelas de la zona y becas que lleguen a quien le toca.";
-  if (tiene("empleo", "trabajo", "economia", "negocio", "apoyo al campo", "campo"))
-    return "Apoyo al trabajo y al campo de aquí, con reglas claras y sin intermediarios.";
-  if (tiene("transporte", "camion", "ruta"))
-    return "Transporte con rutas y horarios que sirvan a esta sección, no a la hoja de cálculo.";
-  if (tiene("parque", "deporte", "cancha", "espacio"))
-    return "Rescate de los espacios públicos de la sección, con mantenimiento que no se abandone.";
-  if (tiene("corrupcion", "transparencia", "moche", "desvio"))
-    return "Cuentas públicas y abiertas: cada peso de esta sección, consultable.";
-
-  return "Lo asumo como compromiso de esta visita y vuelvo con una respuesta concreta sobre este punto.";
-}
-
-// -----------------------------------------------------------------------------
 // Acceso a datos
 // -----------------------------------------------------------------------------
 
 const PAGINA = 1000;
 
 const CAMPOS =
-  "id, section_code, etapa, nombre, voto_partido, voto_detalle, promesas_incumplidas, " +
-  "necesidad_entidad, necesidad_municipio, conoce_candidato, cree_cambio, votaria_por_el, " +
-  "notas, created_at";
+  "id, section_code, etapa, nombre, voto_partido, voto_detalle, tema_prioritario, " +
+  "promesas_incumplidas, necesidad_entidad, necesidad_municipio, conoce_candidato, " +
+  "cree_cambio, votaria_por_el, notas, created_at";
 
 export const surveyService = {
   /**

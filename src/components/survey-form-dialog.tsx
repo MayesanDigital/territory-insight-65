@@ -33,7 +33,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { surveyService, VOTO_OTRO, type SurveyEtapa } from "@/services/surveyService";
+import {
+  surveyService,
+  TEMAS_PRIORITARIOS,
+  VOTO_OTRO,
+  type SurveyEtapa,
+} from "@/services/surveyService";
 import { PARTIDOS } from "@/services/strategyService";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -158,6 +163,7 @@ function FormularioMedicion({
         nombre: v.nombre.trim() || null,
         voto_partido: v.voto_partido,
         voto_detalle: v.voto_detalle.trim() || null,
+        tema_prioritario: v.tema_prioritario,
         promesas_incumplidas: v.promesas_incumplidas.trim(),
         necesidad_entidad: v.necesidad_entidad.trim(),
         necesidad_municipio: v.necesidad_municipio.trim(),
@@ -237,6 +243,37 @@ function FormularioMedicion({
 
           <FormField
             control={form.control}
+            name="tema_prioritario"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  ¿Cuál de estos temas es el más importante para usted en este momento?
+                </FormLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Elige un tema" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {TEMAS_PRIORITARIOS.map((t) => (
+                      <SelectItem key={t.clave} value={t.clave}>
+                        {t.etiqueta}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormDescription>
+                  Se lee en voz alta la lista completa y se marca una sola. De aquí sale el
+                  porcentaje por tema de la sección.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
             name="promesas_incumplidas"
             render={({ field }) => (
               <FormItem>
@@ -275,7 +312,8 @@ function FormularioMedicion({
                   <Textarea rows={3} placeholder="Con sus palabras, tal como lo dijo" {...field} />
                 </FormControl>
                 <FormDescription>
-                  De estas respuestas sale el discurso de la visita, así que conviene no resumirlas.
+                  Aquí va lo que dijo con sus palabras; conviene no resumirlo. El tema de arriba
+                  mide, esto explica.
                 </FormDescription>
                 <FormMessage />
               </FormItem>

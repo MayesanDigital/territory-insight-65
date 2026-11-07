@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/avances")({
       {
         name: "description",
         content:
-          "Mediciones por sección antes y después de la visita del candidato, con la agenda del ciclo y el discurso que sale de las respuestas.",
+          "Mediciones por sección antes y después de la visita del candidato, con la agenda del ciclo y el reparto de lo que la gente señaló como prioritario.",
       },
       { property: "og:title", content: "Avances de campaña | Territorio Intelligence" },
       {
@@ -185,7 +185,7 @@ function AvancesPage() {
     <>
       <PageHeader
         title="Avances de campaña"
-        description="Mide una sección antes de que el candidato la visite, arma su discurso con lo que la gente dijo que necesita, y vuelve a medirla después para ver qué se movió."
+        description="Mide una sección antes de que el candidato la visite, con lo que la gente dijo que necesita, y vuelve a medirla después para ver qué se movió."
       />
 
       {/* --- Cómo funciona el ciclo. Sin esto, las fechas y los dos
@@ -200,7 +200,7 @@ function AvancesPage() {
           <Paso
             n={2}
             titulo="Visita del candidato"
-            texto="Dos días después, con un discurso armado a partir de esas respuestas."
+            texto="Dos días después, atendiendo lo que la sección señaló como prioritario."
           />
           <Paso
             n={3}
@@ -358,8 +358,6 @@ function AvancesPage() {
                   ) : (
                     <SectionSurveyPanorama
                       respuestas={respuestasSeccion}
-                      sectionCode={seleccionada.section_code}
-                      municipio={seleccionada.municipio}
                       candidato={candidato.data?.full_name ?? null}
                       partidoCandidatura={candidato.data?.partido ?? null}
                     />

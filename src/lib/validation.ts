@@ -188,6 +188,10 @@ export const medicionSchema = z.object({
   // medición, y sin ella la muestra no sirve para medir crecimiento.
   voto_partido: z.string().min(1, "Elige por quién votaría"),
   voto_detalle: z.string().trim().max(160, "Máximo 160 caracteres"),
+  // Obligatorio: es la pregunta cerrada de la que sale el reparto comparable
+  // entre secciones. Dejarla en blanco convertiría la muestra en una opinión
+  // suelta que no suma a ningún porcentaje.
+  tema_prioritario: z.string().min(1, "Elige el tema prioritario"),
   promesas_incumplidas: respuestaAbierta("Promesas incumplidas"),
   necesidad_entidad: respuestaAbierta("Necesidad de la entidad"),
   necesidad_municipio: respuestaAbierta("Necesidad del municipio"),
@@ -199,6 +203,7 @@ export const emptyMedicion: MedicionFormValues = {
   nombre: "",
   voto_partido: "",
   voto_detalle: "",
+  tema_prioritario: "",
   promesas_incumplidas: "",
   necesidad_entidad: "",
   necesidad_municipio: "",

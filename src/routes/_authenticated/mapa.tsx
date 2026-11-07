@@ -289,10 +289,34 @@ function MapaPage() {
           (municipio === "todos" || u.municipio === municipio) &&
           (!search ||
             u.section_code.includes(search) ||
-            u.municipio.toLowerCase().includes(search.toLowerCase())),
+            u.municipio.toLowerCase().includes(search.toLowerCase())) &&
+          // Con un partido elegido el mapa deja de ser una capa temática y pasa
+          // a responder una sola pregunta: dónde ganó. Se dibujan solo esas
+          // secciones; para ver el resto se quita el partido.
+          (!resalte || resalte.ganadas.has(u.section_code)),
       ),
-    [units.data, municipio, search],
+    [units.data, municipio, search, resalte],
   );
+
+  /**
+   * Electores de las secciones dibujadas.
+   *
+   * Con partido elegido son las que ganó, que es la cifra que interesa: cuánta
+   * gente vive en el territorio que domina, no cuánta hay en el municipio.
+   */
+  const nominalDibujada = useMemo(() => {
+    const padron = listaNominal.data;
+    if (!padron) return 0;
+    return filtered.reduce((suma, u) => suma + (padron[u.section_code] ?? 0), 0);
+  }, [filtered, listaNominal.data]);
+
+  const nominalAmbito = useMemo(() => {
+    const padron = listaNominal.data;
+    if (!padron) return 0;
+    return (units.data ?? [])
+      .filter((u) => municipio === "todos" || u.municipio === municipio)
+      .reduce((suma, u) => suma + (padron[u.section_code] ?? 0), 0);
+  }, [units.data, municipio, listaNominal.data]);
 
   return (
     <>
@@ -398,6 +422,8 @@ function MapaPage() {
               ambito={municipio === "todos" ? "todo el estado" : municipio}
               etiqueta={resalte.etiqueta}
               resumen={resumen}
+              nominalGanadas={nominalDibujada}
+              nominalAmbito={nominalAmbito}
               cargando={votosPartido.isLoading}
             />
           )}
@@ -683,6 +709,8 @@ function ResumenPartido({
   ambito,
   etiqueta,
   resumen,
+  nominalGanadas,
+  nominalAmbito,
   cargando,
 }: {
   nombre: string;
@@ -690,6 +718,10 @@ function ResumenPartido({
   ambito: string;
   etiqueta: string;
   resumen: ResumenPartidoDatos | null;
+  /** Electores de las secciones que ganó: el territorio que domina. */
+  nominalGanadas: number;
+  /** Electores de todo el ámbito, para saber qué parte representa. */
+  nominalAmbito: number;
   cargando: boolean;
 }) {
   const pct = (parte: number, total: number) =>
@@ -738,6 +770,34 @@ function ResumenPartido({
 
       {!cargando && resumen && (
         <>
+          {/* La lista nominal manda sobre el resto: es la gente que vive en el
+              territorio ganado, y de ahí sale cuánto pesa de verdad. */}
+          <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-2 rounded-md border border-border bg-background px-3 py-2.5">
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                Lista nominal de lo que ganó
+              </p>
+              <p className="font-display text-3xl font-semibold leading-tight tabular-nums sm:text-4xl">
+                {fmt(nominalGanadas)}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                electores en sus {fmt(resumen.seccionesGanadas)}{" "}
+                {resumen.seccionesGanadas === 1 ? "sección" : "secciones"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                De todo el ámbito
+              </p>
+              <p className="font-display text-2xl font-semibold leading-tight tabular-nums text-muted-foreground">
+                {fmt(nominalAmbito)}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {pct(nominalGanadas, nominalAmbito)}% del padrón está en lo que ganó
+              </p>
+            </div>
+          </div>
+
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <CifraVoto
               titulo="Votos propios"
@@ -771,6 +831,12 @@ function ResumenPartido({
               color="#B9AFA0"
             />
           </div>
+
+          <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+            El mapa muestra únicamente las secciones que ganó{" "}
+            <span translate="no">{nombre}</span>; para ver el resto del territorio, quita el
+            partido del filtro.
+          </p>
 
           <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
             <strong>Votos propios</strong> son los de la columna de{" "}

@@ -1088,6 +1088,7 @@ export type Database = {
           org_id: string
           promesas_incumplidas: string | null
           section_code: string
+          tema_prioritario: string | null
           votaria_por_el: boolean | null
           voto_detalle: string | null
           voto_partido: string | null
@@ -1106,6 +1107,7 @@ export type Database = {
           org_id: string
           promesas_incumplidas?: string | null
           section_code: string
+          tema_prioritario?: string | null
           votaria_por_el?: boolean | null
           voto_detalle?: string | null
           voto_partido?: string | null
@@ -1124,6 +1126,7 @@ export type Database = {
           org_id?: string
           promesas_incumplidas?: string | null
           section_code?: string
+          tema_prioritario?: string | null
           votaria_por_el?: boolean | null
           voto_detalle?: string | null
           voto_partido?: string | null

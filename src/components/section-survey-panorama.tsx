@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Megaphone, Printer } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   MUESTRA_MINIMA,
-  generaDiscurso,
   panoramaDe,
   VOTO_OTRO,
+  type RepartoTema,
   type SurveyResponse,
 } from "@/services/surveyService";
 import { PARTIDOS, colorPartido } from "@/services/strategyService";
@@ -45,14 +44,10 @@ function etiquetaVoto(clave: string): string {
 
 export function SectionSurveyPanorama({
   respuestas,
-  sectionCode,
-  municipio,
   candidato,
   partidoCandidatura,
 }: {
   respuestas: SurveyResponse[];
-  sectionCode: string;
-  municipio: string;
   candidato: string | null;
   partidoCandidatura: string | null;
 }) {
@@ -77,8 +72,8 @@ export function SectionSurveyPanorama({
   if (primera.muestras === 0 && segunda.muestras === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        Sin muestras levantadas en esta sección. Empieza por la primera medición: es la que recoge
-        las necesidades con las que se arma el discurso de la visita.
+        Sin muestras levantadas en esta sección. Empieza por la primera medición: de ahí salen el
+        tema prioritario y las necesidades de la sección.
       </p>
     );
   }
@@ -183,17 +178,19 @@ export function SectionSurveyPanorama({
         />
       )}
 
-      {/* --- Lo que dijo la gente. --- */}
+      {/* --- La pregunta cerrada: lo único de la primera medición que da un
+            porcentaje comparable entre secciones. --- */}
+      <RepartoTemas
+        temas={panorama.temas}
+        respondidos={panorama.temasRespondidos}
+        muestras={primera.muestras}
+      />
+
+      {/* --- Lo que dijo la gente, con sus palabras. --- */}
       <Menciones titulo="Necesidades del municipio" lista={panorama.necesidadesMunicipio} />
       <Menciones titulo="Necesidades de la entidad" lista={panorama.necesidadesEntidad} />
       <Menciones titulo="Promesas que no les cumplieron" lista={panorama.promesas} />
 
-      <Discurso
-        panorama={panorama}
-        sectionCode={sectionCode}
-        municipio={municipio}
-        candidato={candidato}
-      />
     </div>
   );
 }
@@ -340,128 +337,77 @@ function Menciones({
   );
 }
 
-/** Discurso para la visita, armado con las respuestas de la primera medición. */
-function Discurso({
-  panorama,
-  sectionCode,
-  municipio,
-  candidato,
+/**
+ * Reparto del tema prioritario.
+ *
+ * Se muestran las ocho opciones aunque alguna quede en cero: que nadie
+ * mencione la seguridad es un dato sobre la sección, y esconderla haría
+ * parecer que la pregunta no se hizo.
+ */
+function RepartoTemas({
+  temas,
+  respondidos,
+  muestras,
 }: {
-  panorama: ReturnType<typeof panoramaDe>;
-  sectionCode: string;
-  municipio: string;
-  candidato: string | null;
+  temas: RepartoTema[];
+  respondidos: number;
+  muestras: number;
 }) {
-  const [abierto, setAbierto] = useState(false);
-  const discurso = useMemo(
-    () => generaDiscurso(panorama, { seccion: sectionCode, municipio, candidato }),
-    [panorama, sectionCode, municipio, candidato],
-  );
+  if (muestras === 0) return null;
 
-  if (!discurso) return null;
+  if (respondidos === 0) {
+    return (
+      <div>
+        <p className="mb-1.5 text-xs uppercase tracking-widest text-muted-foreground">
+          Tema prioritario
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Ninguna de las {fmt(muestras)} muestras eligió un tema. Se empezó a preguntar después de
+          levantarlas.
+        </p>
+      </div>
+    );
+  }
 
-  const imprimir = () => {
-    const w = window.open("", "_blank", "width=760,height=900");
-    if (!w) return;
-    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8">
-      <title>${esc(discurso.titulo)}</title>
-      <style>
-        body{font:15px/1.6 Georgia,serif;max-width:40em;margin:3em auto;padding:0 1.5em;color:#1C1A17}
-        h1{font-size:1.3em;border-bottom:2px solid #7A2E2E;padding-bottom:.4em}
-        h2{font-size:.78em;text-transform:uppercase;letter-spacing:.09em;color:#6b6b6b;margin-top:2em}
-        .eje{margin:1.1em 0;padding-left:1em;border-left:3px solid #C79E5E}
-        .dijo{font-style:italic}
-        .veces{font-size:.8em;color:#6b6b6b}
-        .aviso{background:#FBF3E4;border:1px solid #E0C89B;padding:.8em 1em;font-size:.85em}
-        ul{padding-left:1.2em}
-      </style></head><body>
-      <h1>${esc(discurso.titulo)}</h1>
-      ${discurso.advertencia ? `<p class="aviso">${esc(discurso.advertencia)}</p>` : ""}
-      <h2>Apertura</h2><p>${esc(discurso.apertura)}</p>
-      <h2>Ejes, con lo que dijo la gente</h2>
-      ${discurso.ejes
-        .map(
-          (e) => `<div class="eje">
-            <p class="dijo">"${esc(e.necesidad)}"</p>
-            <p class="veces">Lo mencionaron ${e.veces} ${e.veces === 1 ? "persona" : "personas"}</p>
-            <p>${esc(e.compromiso)}</p>
-          </div>`,
-        )
-        .join("")}
-      ${
-        discurso.promesasIncumplidas.length
-          ? `<h2>Lo que les prometieron y no llegó</h2><ul>${discurso.promesasIncumplidas
-              .map((p) => `<li>"${esc(p.texto)}" <span class="veces">(${p.veces})</span></li>`)
-              .join("")}</ul>`
-          : ""
-      }
-      <h2>Cierre</h2><p>${esc(discurso.cierre)}</p>
-      </body></html>`);
-    w.document.close();
-    w.focus();
-    w.print();
-  };
+  const mayor = temas[0]?.veces ?? 0;
 
   return (
-    <div className="rounded-md border border-border bg-card p-3">
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setAbierto((v) => !v)}
-          className="flex items-center gap-1.5 text-sm font-medium hover:text-primary"
-        >
-          {abierto ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          <Megaphone className="h-4 w-4" />
-          Discurso para la visita
-        </button>
-        <Button size="sm" variant="outline" onClick={imprimir}>
-          <Printer className="mr-1.5 h-3.5 w-3.5" /> Imprimir
-        </Button>
+    <div className="rounded-md border border-border bg-muted/40 p-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <p className="text-xs uppercase tracking-widest text-muted-foreground">Tema prioritario</p>
+        <p className="text-[11px] text-muted-foreground">
+          {fmt(respondidos)} de {fmt(muestras)}{" "}
+          {muestras === 1 ? "muestra respondió" : "muestras respondieron"}
+        </p>
       </div>
 
-      {abierto && (
-        <div className="mt-3 space-y-3 text-sm">
-          {discurso.advertencia && (
-            <p className="rounded-md bg-muted px-2.5 py-2 text-xs text-destructive">
-              {discurso.advertencia}
-            </p>
-          )}
-          <p className="leading-relaxed">{discurso.apertura}</p>
-
-          {discurso.ejes.map((e) => (
-            <div key={e.necesidad} className="border-l-2 border-[#C79E5E] pl-3">
-              <p className="italic leading-snug">“{e.necesidad}”</p>
-              <p className="text-[11px] text-muted-foreground">
-                Lo mencionaron {e.veces} {e.veces === 1 ? "persona" : "personas"}
-              </p>
-              <p className="mt-1 leading-relaxed">{e.compromiso}</p>
+      <div className="space-y-1.5">
+        {temas.map((t) => (
+          <div key={t.clave} className="flex items-center gap-2">
+            <span className="w-[42%] shrink-0 truncate text-xs">{t.etiqueta}</span>
+            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-background">
+              <div
+                className="h-full rounded-full"
+                // La barra se mide contra la opción más elegida, no contra el
+                // 100%: así se distinguen entre sí cuando todas son bajas.
+                style={{
+                  width: `${mayor > 0 ? (t.veces / mayor) * 100 : 0}%`,
+                  backgroundColor: t.color,
+                }}
+              />
             </div>
-          ))}
+            <span className="w-[74px] shrink-0 text-right text-xs tabular-nums">
+              {t.porcentaje}% <span className="text-muted-foreground">({t.veces})</span>
+            </span>
+          </div>
+        ))}
+      </div>
 
-          {discurso.promesasIncumplidas.length > 0 && (
-            <div>
-              <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">
-                Lo que les prometieron y no llegó
-              </p>
-              <ul className="space-y-0.5">
-                {discurso.promesasIncumplidas.map((p) => (
-                  <li key={p.texto} className="text-xs leading-snug">
-                    “{p.texto}” <span className="text-muted-foreground">({p.veces})</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <p className="leading-relaxed">{discurso.cierre}</p>
-
-          <p className="text-[10px] leading-snug text-muted-foreground">
-            Cada eje cita una respuesta de la primera medición tal como se capturó y dice cuántas
-            personas la mencionaron. No se añaden temas, cifras ni plazos que no hayan salido de las
-            respuestas.
-          </p>
-        </div>
+      {respondidos < MUESTRA_MINIMA && (
+        <p className="mt-2 text-[11px] text-destructive">
+          Menos de {MUESTRA_MINIMA} respuestas: el reparto se mueve demasiado con cada muestra para
+          darlo por representativo de la sección.
+        </p>
       )}
     </div>
   );

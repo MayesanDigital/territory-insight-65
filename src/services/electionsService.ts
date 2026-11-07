@@ -271,27 +271,41 @@ export const electionsService = {
     tipo = "ayuntamiento",
     year?: number,
   ): Promise<Record<string, VotosPartidoSeccion>> {
-    const { data, error } = await supabase.rpc("votos_partido_por_seccion", {
-      _siglas: siglas,
-      _tipo: tipo,
-      ...(year ? { _year: year } : {}),
-    });
-    if (error) throw error;
-
     const mapa: Record<string, VotosPartidoSeccion> = {};
-    for (const fila of (data as unknown as Array<Record<string, unknown>> | null) ?? []) {
-      const seccion = String(fila["section_code"]);
-      mapa[seccion] = {
-        seccion,
-        propios: Number(fila["propios"] ?? 0),
-        coalicion: Number(fila["coalicion"] ?? 0),
-        bloqueVotos: Number(fila["bloque_votos"] ?? 0),
-        bloque: (fila["bloque"] as string | null) ?? null,
-        integrantes: Number(fila["integrantes"] ?? 0),
-        gano: Boolean(fila["gano"]),
-        totalVotos: Number(fila["total_votos"] ?? 0),
-      };
+
+    // Se pagina igual que una tabla: PostgREST corta la respuesta de una
+    // función en 1,000 filas y no avisa. Sin esto, de las 1,764 secciones con
+    // cómputo solo llegaban 1,000, y el resumen daba 378 secciones ganadas en
+    // vez de 767, con los votos cortados en la misma proporción.
+    const PAGINA = 1000;
+    for (let desde = 0; ; desde += PAGINA) {
+      const { data, error } = await supabase
+        .rpc("votos_partido_por_seccion", {
+          _siglas: siglas,
+          _tipo: tipo,
+          ...(year ? { _year: year } : {}),
+        })
+        .range(desde, desde + PAGINA - 1);
+      if (error) throw error;
+
+      const filas = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
+      for (const fila of filas) {
+        const seccion = String(fila["section_code"]);
+        mapa[seccion] = {
+          seccion,
+          propios: Number(fila["propios"] ?? 0),
+          coalicion: Number(fila["coalicion"] ?? 0),
+          bloqueVotos: Number(fila["bloque_votos"] ?? 0),
+          bloque: (fila["bloque"] as string | null) ?? null,
+          integrantes: Number(fila["integrantes"] ?? 0),
+          gano: Boolean(fila["gano"]),
+          totalVotos: Number(fila["total_votos"] ?? 0),
+        };
+      }
+
+      if (filas.length < PAGINA) break;
     }
+
     return mapa;
   },
 
